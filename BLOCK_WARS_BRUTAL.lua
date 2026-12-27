@@ -1,6 +1,6 @@
 -- lang: Luau · file: BLOCK_WARS_BRUTAL.lua · target: Block Wars (132768098780837) · Delta/mobile · <20k single-file
--- v1.7 BRUTAL: head-only aim via synthetic mouse input (ZERO direct cam.CFrame writes -> no camera fight),
--- chams + skeleton ESP, no-recoil via opposite mouse compensation. Client-side, no hooks/remotes/key.
+-- v1.8 BRUTAL: head-only camera aim (rotates in place, target-only, ADS-safe), chams + skeleton ESP,
+-- optional no-recoil (OFF by default). ZERO UIS input injection, ZERO hooks/remotes/key.
 
 local PS = game:GetService("Players")
 local RS = game:GetService("RunService")
@@ -9,11 +9,11 @@ local LP = PS.LocalPlayer
 local ENV = (type(getgenv) == "function" and getgenv()) or _G
 local old = ENV.__BWBRUTAL
 if old and old.unload then pcall(old.unload) end
-local C = {aim = true, esp = true, nr = true, lead = 0.10, fov = 700, maxDist = 3000, sens = 0.0022}
+local C = {aim = true, esp = true, nr = false, lead = 0.08, fov = 600, maxDist = 2500}
 local M = {
     alive = true, conns = {}, hl = {}, bones = {}, targets = {},
-    scanAt = 0, sticky = nil, stickyAt = 0, last = nil, inputAt = -99,
-    synthAt = -99, gui = nil, win = nil, btn = nil, feedOk = false,
+    scanAt = 0, espAt = 0, sticky = nil, stickyAt = 0, baseFov = nil,
+    last = nil, inputAt = -99, camWrites = 0, gui = nil, win = nil, btn = nil,
 }
 ENV.__BWBRUTAL = M
 local function log(s) print("[BW BRUTAL] " .. tostring(s)) end
@@ -48,30 +48,18 @@ end
 local function canDraw()
     return pcall(function() return (typeof and typeof(Drawing) == "table") or type(Drawing) == "table" end)
 end
--- ===== FEED MOUSE INPUT (game's own camera controller handles rotation) =====
-local function feed(dx, dy)
-    if type(mousemovehook) == "function" then
-        local ok = pcall(mousemovehook, dx, dy)
-        if ok then M.feedOk = true; M.synthAt = os.clock(); return true end
-    end
-    local ok, io = pcall(function()
-        local o = Instance.new("InputObject")
-        pcall(function() o.UserInputType = Enum.UserInputType.MouseMovement end)
-        pcall(function() o.InputState = Enum.UserInputState.Change end)
-        pcall(function() o.Delta = Vector3.new(dx, dy, 0) end)
-        return o
-    end)
-    if ok and io then
-        M.feedOk = true; M.synthAt = os.clock()
-        UIS.InputChanged:Fire(io)
-        return true
-    end
-    local fake = {UserInputType = Enum.UserInputType.MouseMovement, Delta = {X = dx, Y = dy, Z = 0}}
-    M.feedOk = true; M.synthAt = os.clock()
-    UIS.InputChanged:Fire(fake)
-    return true
+local function customCam(cam)
+    local okT, ct = pcall(function() return cam.CameraType end)
+    local okC, custom = pcall(function() return Enum.CameraType.Custom end)
+    return (not okT) or (not okC) or ct == custom
 end
--- ===== TARGET SCAN (players + bots, HEAD ONLY) =====
+local function zoomed(cam)
+    local ok, f = pcall(function() return tonumber(cam.FieldOfView) end)
+    if not ok or not f then return false end
+    if not M.baseFov then M.baseFov = f end
+    return math.abs(f - M.baseFov) > 1.5
+end
+-- ===== TARGET SCAN (players + workspace bots, HEAD ONLY) =====
 local function refreshTargets()
     local list, seen = {}, {}
     local mt = myTeam()
@@ -86,17 +74,14 @@ local function refreshTargets()
         local armed = false
         for _, d in ipairs(char:GetChildren()) do if d:IsA("Tool") then armed = true; break end end
         seen[char] = true
-        list[#list + 1] = {
-            char = char, root = root, aim = aim, armed = armed, isBot = isBot, team = team,
-            name = (pl and (pOf(pl, "DisplayName") or pOf(pl, "Name"))) or pOf(char, "Name") or "Bot",
-        }
+        list[#list + 1] = {char = char, root = root, aim = aim, armed = armed, isBot = isBot, team = team}
     end
     for _, pl in ipairs(PS:GetPlayers()) do add(pOf(pl, "Character"), pl, false) end
-    local budget, q = 900, {}
+    local budget, q = 500, {}
     local okW, kids = pcall(function() return workspace:GetChildren() end)
     if okW then for _, c in ipairs(kids) do q[#q + 1] = c end end
     local qi = 1
-    while qi <= #q and budget > 0 do
+    while qi <= #q and budget > 0 and #list < 40 do
         local o = q[qi]; qi = qi + 1; budget = budget - 1
         if o ~= pOf(LP, "Character") then
             if pcall(function() return o:IsA("Model") end) then
@@ -115,11 +100,11 @@ end
 local COL_ENEMY = Color3.fromRGB(255, 60, 60)
 local COL_BOT = Color3.fromRGB(255, 155, 50)
 local COL_TEAM = Color3.fromRGB(80, 255, 140)
--- ===== HEAD-ONLY AIM (screen-space proportional mouse feed) =====
+-- ===== HEAD-ONLY AIM (in-place camera rotation, only while target exists) =====
 local function aimStep()
     if not C.aim then M.sticky = nil; return end
     local cam = workspace.CurrentCamera
-    if not cam or dead(pOf(LP, "Character")) then return end
+    if not cam or not customCam(cam) or zoomed(cam) or dead(pOf(LP, "Character")) then M.sticky = nil; return end
     local origin = pOf(cam.CFrame, "Position")
     local vp = pOf(cam, "ViewportSize")
     local cx, cy = pOf(vp, "X") * 0.5, pOf(vp, "Y") * 0.5
@@ -141,20 +126,29 @@ local function aimStep()
                     local s = d2 + dist3 * 0.01
                     if t.armed then s = s * 0.7 end
                     if M.sticky == t.char and now < M.stickyAt then s = s * 0.4 end
-                    if s < bestScore then bestScore = s; best = {t = t, pred = pred, dx = dx, dy = dy} end
+                    if s < bestScore then bestScore = s; best = {t = t, pred = pred} end
                 end
             end
         end
     end
     if not best then M.sticky = nil; return end
-    M.sticky = best.t.char; M.stickyAt = now + 0.6
-    if math.abs(best.dx) < 1.5 and math.abs(best.dy) < 1.5 then return end
-    local k = math.clamp(0.55 / math.max(C.sens, 0.0005) * 0.004, 0.25, 0.9)
-    local mx = math.clamp(best.dx * k, -900, 900)
-    local my = math.clamp(best.dy * k, -900, 900)
-    feed(mx, my)
+    M.sticky = best.t.char; M.stickyAt = now + 0.5
+    local want = best.pred - origin
+    if want.Magnitude < 0.01 then return end
+    want = want.Unit
+    local look = pOf(cam.CFrame, "LookVector")
+    local dot = look:Dot(want)
+    if dot > 1 then dot = 1 elseif dot < -1 then dot = -1 end
+    local ang = math.acos(dot)
+    if ang < 0.001 then return end
+    local axis = look:Cross(want)
+    if axis.Magnitude < 1e-5 then axis = pOf(cam.CFrame, "RightVector") or Vector3.new(1, 0, 0) end
+    local ok = pcall(function()
+        cam.CFrame = CFrame.new(origin) * CFrame.fromAxisAngle(axis.Unit, ang) * cam.CFrame
+    end)
+    if ok then M.camWrites = M.camWrites + 1 end
 end
--- ===== NO RECOIL (opposite mouse feed, zero CFrame writes) =====
+-- ===== OPTIONAL NO-RECOIL (OFF by default, no input injection) =====
 local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
 local function angles(cf)
     local lf = pOf(cf, "LookVector")
@@ -175,23 +169,20 @@ end)
 local function nrStep()
     if not C.nr then M.last = nil; return end
     local cam = workspace.CurrentCamera
-    if not cam then return end
-    local okT, ct = pcall(function() return cam.CameraType end)
-    local okCu, custom = pcall(function() return Enum.CameraType.Custom end)
-    if okT and okCu and ct ~= custom then M.last = nil; return end
+    if not cam or not customCam(cam) or zoomed(cam) then M.last = nil; return end
     local ok, cf = pcall(function() return cam.CFrame end)
     if not ok then return end
     local y, p = angles(cf)
     local now = os.clock()
-    local fresh = (now - M.inputAt) < 0.032 or (now - M.synthAt) < 0.032
-    if fresh or not M.last then M.last = {y = y, p = p}; return end
+    if (now - M.inputAt) < 0.032 or not M.last then M.last = {y = y, p = p}; return end
     local dy, dp = wrap(y - M.last.y), p - M.last.p
     local mag = math.sqrt(dy * dy + dp * dp)
-    if mag <= 0.002 or mag > 0.25 then M.last = {y = y, p = p}; return end
-    local s = math.max(C.sens, 0.0005)
-    feed(dy / s, dp / s)
+    if mag <= 0.003 or mag > 0.15 then M.last = {y = y, p = p}; return end
+    pcall(function()
+        cam.CFrame = CFrame.new(pOf(cam.CFrame, "Position")) * CFrame.Angles(M.last.p, M.last.y, 0)
+    end)
 end
--- ===== ESP: CHAMS + SKELETON ONLY =====
+-- ===== ESP: CHAMS + SKELETON ONLY (20 Hz) =====
 local R15 = {
     {"Head", "Neck"}, {"Neck", "UpperTorso"}, {"UpperTorso", "LowerTorso"},
     {"UpperTorso", "LeftUpperArm"}, {"LeftUpperArm", "LeftLowerArm"}, {"LeftLowerArm", "LeftHand"},
@@ -360,7 +351,7 @@ function M.unload()
     if ENV.__BWBRUTAL == M then ENV.__BWBRUTAL = nil end
     log("unloaded")
 end
-log("boot · head-only mouse aim (no camera writes) + chams/skeleton + norecoil · placeId=" .. tostring(game.PlaceId))
+log("boot · v1.8 head-only aim (target-only camera write, ADS-safe) · no input injection · NR off · placeId=" .. tostring(game.PlaceId))
 if not pcall(rebuildUI) or not uiAlive() then
     task.spawn(function()
         for i = 1, 60 do
@@ -377,21 +368,21 @@ conn(RS.Heartbeat, function()
     if not M.alive then return end
     local now = os.clock()
     if now >= M.scanAt then
-        M.scanAt = now + 0.15
+        M.scanAt = now + 0.2
         LP = PS.LocalPlayer
         local ok, err = pcall(refreshTargets)
         if not ok then log("scan: " .. tostring(err)) end
         if not uiAlive() then pcall(rebuildUI) end
     end
+    local cam = workspace.CurrentCamera
+    if cam and now >= M.espAt then M.espAt = now + 0.05; pcall(espStep, cam) end
 end)
 pcall(function()
     RS:BindToRenderStep("BW_BRUTAL", Enum.RenderPriority.Camera.Value + 1, function()
         if not M.alive then return end
-        local cam = workspace.CurrentCamera
-        if not cam then return end
-        local ok, err = pcall(function() aimStep(); nrStep(); espStep(cam) end)
+        local ok, err = pcall(function() aimStep(); nrStep() end)
         if not ok then log("step: " .. tostring(err)) end
     end)
 end)
-log("loaded · mouse-input head-only aim + chams/skeleton + norecoil · no hooks/remotes")
+log("loaded · head-only aim + chams/skeleton + optional norecoil · no input injection")
 return M

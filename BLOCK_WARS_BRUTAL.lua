@@ -293,17 +293,22 @@ local function getHui()
   if type(gethui) == "function" then local ok, h = pcall(gethui); if ok and h then return h end end
   return nil
 end
+local function getCore()
+  local ok, c = pcall(function() return game:GetService("CoreGui") end)
+  return ok and c or nil
+end
 local function uiParent()
-  if M.useHui then return getHui() or getPG() end
-  return getPG() or getHui()
+  return getHui() or getCore() or getPG()
 end
 local function rebuildUI()
   if M.gui then pcall(function() M.gui:Destroy() end) end
   local pg = uiParent(); if not pg then return false end
-  local sg = mk("ScreenGui", {Name = "BWBrutal", ResetOnSpawn = false, DisplayOrder = 50, IgnoreGuiInset = true}, pg)
+  local sg = mk("ScreenGui", {Name = "BWBrutal", ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999, IgnoreGuiInset = false}, pg)
   if not sg then return false end
+  pcall(function() sg.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets end)
   M.gui = sg
-  local win = mk("Frame", {Name = "Win", Size = UDim2.fromOffset(210, 148), Position = UDim2.new(0, 10, 0, 62),
+  local win = mk("Frame", {Name = "Win", Size = UDim2.fromOffset(210, 148), Position = UDim2.new(0, 10, 0, 92),
     BackgroundColor3 = Color3.fromRGB(18, 20, 28), BorderSizePixel = 0, Active = true, ZIndex = 2}, sg)
   M.win = win; if not win then return false end
   mk("TextLabel", {Size = UDim2.new(1, -40, 0, 20), Position = UDim2.new(0, 10, 0, 6), BackgroundTransparency = 1,
@@ -330,7 +335,7 @@ local function rebuildUI()
   btn("aim", "HEAD AIMBOT", 36, Color3.fromRGB(255, 90, 90))
   btn("esp", "CHAMS + SKEL", 70, Color3.fromRGB(90, 230, 140))
   btn("nr", "NO RECOIL", 104, Color3.fromRGB(90, 190, 255))
-  local floatBtn = mk("TextButton", {Size = UDim2.fromOffset(48, 48), Position = UDim2.new(1, -58, 0, 12),
+  local floatBtn = mk("TextButton", {Size = UDim2.fromOffset(48, 48), Position = UDim2.new(1, -58, 0, 76),
     BackgroundColor3 = Color3.fromRGB(255, 90, 90), Text = "B", TextColor3 = Color3.fromRGB(15, 17, 22),
     Font = Enum.Font.GothamBold, TextSize = 20, BorderSizePixel = 0, Active = true, AutoButtonColor = false, ZIndex = 10}, sg)
   M.btn = floatBtn

@@ -1,12 +1,13 @@
-# BLOCK WARS BRUTAL v1.6
+# BLOCK WARS BRUTAL v1.9
 
-Head-only camera aimbot (instant snap + velocity lead + sticky), chams + skeleton ESP (no name/HP/text), no-recoil.
-Client-side Luau, single file (<20k chars), no hooks/remotes/key.
+ALL OFF on boot. Head-only camera aim (ADS-safe, target-only), chams + skeleton ESP (no name/HP/text), optional no-recoil.
+Client-side Luau, single file (<20k chars), zero input injection, no hooks/remotes/key.
 
-## Run (one line, Delta)
+## Run (Delta / one line)
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/Havert157/BLOCK-WARS-BRUTAL/main/BLOCK_WARS_BRUTAL.lua"))()
+loadstring(game:HttpGet("REPLACE_WITH_PINNED_URL"))()
 ```
 
 Buttons: HEAD AIMBOT / CHAMS + SKEL / NO RECOIL · floating B / RightShift toggles the window.
+Anti-wipe: if the game clears PlayerGui, UI migrates to gethui() and stops rebuilding to avoid lag.

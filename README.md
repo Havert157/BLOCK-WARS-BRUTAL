@@ -6,7 +6,7 @@ Client-side Luau, single file (<20k chars), zero input injection, no hooks/remot
 ## Run (Delta / one line)
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/Havert157/BLOCK-WARS-BRUTAL/b9d306b81a6f7f3d38688af2aa5df0b827cd1efd/BLOCK_WARS_BRUTAL.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Havert157/BLOCK-WARS-BRUTAL/159e3edf5bce2665a55f7231e33ff07afafe39a2/BLOCK_WARS_BRUTAL.lua"))()
 ```
 
 Buttons: HEAD AIMBOT / CHAMS + SKEL / NO RECOIL · floating B / RightShift toggles the window.

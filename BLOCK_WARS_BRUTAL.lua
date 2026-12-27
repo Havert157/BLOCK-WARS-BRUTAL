@@ -1,5 +1,5 @@
 -- lang: Luau · file: BLOCK_WARS_BRUTAL.lua · target: Block Wars (132768098780837) · Delta/mobile · <20k single-file
--- v1.8 BRUTAL: head-only camera aim (rotates in place, target-only, ADS-safe), chams + skeleton ESP,
+-- v1.8.1 BRUTAL (raw cache bust): head-only camera aim (rotates in place, target-only, ADS-safe), chams + skeleton ESP,
 -- optional no-recoil (OFF by default). ZERO UIS input injection, ZERO hooks/remotes/key.
 
 local PS = game:GetService("Players")
